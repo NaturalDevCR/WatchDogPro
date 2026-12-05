@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WatchDogPro</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <aside id="sidebar">
+      <div class="brand">
+        <img src="assets/logo.svg" alt="" class="brand-logo" />
+        <span>WatchDog<b>Pro</b></span>
+      </div>
+      <nav>
+        <button class="nav-item active" data-view="dashboard">
+          <svg viewBox="0 0 24 24"><path d="M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z" /></svg>
+          <span data-i18n="nav.dashboard"></span>
+        </button>
+        <button class="nav-item" data-view="logs">
+          <svg viewBox="0 0 24 24"><path d="M4 4h16v2H4zm0 5h16v2H4zm0 5h10v2H4zm0 5h16v2H4z" /></svg>
+          <span data-i18n="nav.logs"></span>
+        </button>
+        <button class="nav-item" data-view="settings">
+          <svg viewBox="0 0 24 24"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7z" /></svg>
+          <span data-i18n="nav.settings"></span>
+        </button>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="svc-pill" id="svc-pill">
+          <span class="dot"></span><span id="svc-pill-text"></span>
+        </div>
+        <div class="version" id="app-version"></div>
+      </div>
+    </aside>
+
+    <main id="main">
+      <!-- Dashboard -->
+      <section id="view-dashboard" class="view active">
+        <header class="view-header">
+          <div>
+            <h1 data-i18n="dashboard.title"></h1>
+            <p class="subtitle" data-i18n="dashboard.subtitle"></p>
+          </div>
+          <button class="btn btn-primary" id="btn-add">
+            <span class="plus">+</span> <span data-i18n="dashboard.add"></span>
+          </button>
+        </header>
+
+        <div class="card service-card" id="service-card">
+          <div class="service-info">
+            <span class="big-dot" id="svc-dot"></span>
+            <div>
+              <div class="service-title" data-i18n="service.title"></div>
+              <div class="service-state" id="svc-state"></div>
+            </div>
+          </div>
+          <div class="service-actions">
+            <button class="btn" id="svc-start" data-i18n="service.start"></button>
+            <button class="btn" id="svc-restart" data-i18n="service.restart"></button>
+            <button class="btn btn-danger-outline" id="svc-stop" data-i18n="service.stop"></button>
+          </div>
+        </div>
+
+        <div class="banner banner-error" id="config-error" hidden></div>
+        <div class="banner banner-warn" id="svc-warning" hidden></div>
+
+        <div class="stats">
+          <div class="stat"><div class="stat-value" id="stat-total">0</div><div class="stat-label" data-i18n="stats.total"></div></div>
+          <div class="stat ok"><div class="stat-value" id="stat-running">0</div><div class="stat-label" data-i18n="stats.running"></div></div>
+          <div class="stat bad"><div class="stat-value" id="stat-problems">0</div><div class="stat-label" data-i18n="stats.problems"></div></div>
+          <div class="stat"><div class="stat-value" id="stat-restarts">0</div><div class="stat-label" data-i18n="stats.restarts"></div></div>
+        </div>
+
+        <div class="process-grid" id="process-list"></div>
+
+        <div class="empty" id="empty-state" hidden>
+          <img src="assets/logo.svg" alt="" />
+          <h2 data-i18n="empty.title"></h2>
+          <p data-i18n="empty.text"></p>
+          <button class="btn btn-primary" id="btn-add-empty" data-i18n="dashboard.add"></button>
+        </div>
+      </section>
+
+      <!-- Logs -->
+      <section id="view-logs" class="view">
+        <header class="view-header">
+          <div>
+            <h1 data-i18n="logs.title"></h1>
+            <p class="subtitle" data-i18n="logs.subtitle"></p>
+          </div>
+          <div class="row-actions">
+            <label class="check"><input type="checkbox" id="logs-auto" checked /> <span data-i18n="logs.auto"></span></label>
+            <button class="btn" id="logs-refresh" data-i18n="logs.refresh"></button>
+            <button class="btn" id="logs-open" data-i18n="logs.openFolder"></button>
+          </div>
+        </header>
+        <pre class="log-view" id="log-view"></pre>
+      </section>
+
+      <!-- Settings -->
+      <section id="view-settings" class="view">
+        <header class="view-header">
+          <div>
+            <h1 data-i18n="settings.title"></h1>
+          </div>
+        </header>
+        <div class="card form-card">
+          <h2 data-i18n="settings.general"></h2>
+          <div class="form-group">
+            <label for="set-lang" data-i18n="settings.language"></label>
+            <select id="set-lang" class="form-control">
+              <option value="es">Español</option>
+              <option value="en">English</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="set-interval" data-i18n="settings.interval"></label>
+            <div class="inline">
+              <input type="number" min="1" max="60" id="set-interval" class="form-control narrow" />
+              <button class="btn" id="set-interval-save" data-i18n="common.save"></button>
+            </div>
+            <small data-i18n="settings.intervalHelp"></small>
+          </div>
+        </div>
+        <div class="card form-card">
+          <h2 data-i18n="settings.files"></h2>
+          <dl class="info-list">
+            <dt data-i18n="settings.configFile"></dt><dd id="info-config" class="mono"></dd>
+            <dt data-i18n="settings.logDir"></dt><dd id="info-logs" class="mono"></dd>
+          </dl>
+          <button class="btn" id="set-open-folder" data-i18n="logs.openFolder"></button>
+        </div>
+        <div class="card form-card">
+          <h2 data-i18n="settings.about"></h2>
+          <p data-i18n="settings.aboutText"></p>
+          <dl class="info-list">
+            <dt data-i18n="settings.panelVersion"></dt><dd id="info-version"></dd>
+            <dt data-i18n="settings.serviceVersion"></dt><dd id="info-svc-version">—</dd>
+          </dl>
+        </div>
+      </section>
+    </main>
+
+    <!-- Process editor -->
+    <div class="modal-overlay" id="modal-overlay">
+      <form class="modal" id="process-form" novalidate>
+        <h2 id="modal-title"></h2>
+        <div class="form-grid">
+          <div class="form-group span2">
+            <label for="p-name" data-i18n="form.name"></label>
+            <input type="text" class="form-control" id="p-name" required maxlength="80" />
+          </div>
+          <div class="form-group span2">
+            <label for="p-path" data-i18n="form.path"></label>
+            <div class="inline">
+              <input type="text" class="form-control mono" id="p-path" required placeholder="C:\Program Files\App\app.exe" />
+              <button type="button" class="btn" id="p-path-browse" data-i18n="form.browse"></button>
+            </div>
+            <small class="field-warn" id="p-path-warn" hidden data-i18n="form.pathMissing"></small>
+          </div>
+          <div class="form-group span2">
+            <label for="p-args" data-i18n="form.args"></label>
+            <input type="text" class="form-control mono" id="p-args" placeholder="--port 8080" />
+          </div>
+          <div class="form-group span2">
+            <label for="p-workdir" data-i18n="form.workDir"></label>
+            <div class="inline">
+              <input type="text" class="form-control mono" id="p-workdir" />
+              <button type="button" class="btn" id="p-workdir-browse" data-i18n="form.browse"></button>
+            </div>
+            <small data-i18n="form.workDirHelp"></small>
+          </div>
+          <div class="form-group span2">
+            <label data-i18n="form.runAs"></label>
+            <div class="radio-cards">
+              <label class="radio-card"><input type="radio" name="run_as" value="session" checked />
+                <span><b data-i18n="runAs.session"></b><small data-i18n="runAs.sessionHelp"></small></span></label>
+              <label class="radio-card"><input type="radio" name="run_as" value="system" />
+                <span><b data-i18n="runAs.system"></b><small data-i18n="runAs.systemHelp"></small></span></label>
+              <label class="radio-card"><input type="radio" name="run_as" value="user" />
+                <span><b data-i18n="runAs.user"></b><small data-i18n="runAs.userHelp"></small></span></label>
+            </div>
+          </div>
+          <div class="form-group user-only">
+            <label for="p-user" data-i18n="form.username"></label>
+            <input type="text" class="form-control" id="p-user" placeholder="DOMINIO\usuario" autocomplete="off" />
+          </div>
+          <div class="form-group user-only">
+            <label for="p-pass" data-i18n="form.password"></label>
+            <input type="password" class="form-control" id="p-pass" autocomplete="new-password" />
+            <small id="p-pass-help"></small>
+          </div>
+          <div class="form-group">
+            <label for="p-delay" data-i18n="form.delay"></label>
+            <input type="number" class="form-control narrow" id="p-delay" min="1" max="3600" value="5" />
+            <small data-i18n="form.delayHelp"></small>
+          </div>
+          <div class="form-group">
+            <label data-i18n="form.enabled"></label>
+            <label class="switch"><input type="checkbox" id="p-enabled" checked /><span></span></label>
+          </div>
+        </div>
+        <div class="form-error" id="form-error" hidden></div>
+        <div class="modal-actions">
+          <button type="button" class="btn" id="modal-cancel" data-i18n="common.cancel"></button>
+          <button type="submit" class="btn btn-primary" data-i18n="common.save"></button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Confirm dialog -->
+    <div class="modal-overlay" id="confirm-overlay">
+      <div class="modal small">
+        <h2 id="confirm-title"></h2>
+        <p id="confirm-text"></p>
+        <div class="modal-actions">
+          <button type="button" class="btn" id="confirm-no" data-i18n="common.cancel"></button>
+          <button type="button" class="btn btn-danger" id="confirm-yes"></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toasts"></div>
+
+    <script src="i18n.js"></script>
+    <script src="main.js"></script>
+  </body>
+</html>

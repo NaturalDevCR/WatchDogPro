@@ -1,0 +1,28 @@
+[package]
+name = "watchdog_service"
+version.workspace = true
+authors.workspace = true
+edition = "2024"
+description = "WatchDogPro Windows service: keeps configured processes running"
+
+[dependencies]
+watchdog_common = { path = "../watchdog_common" }
+log.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+flexi_logger = "0.31"
+windows-service = "0.8"
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Environment",
+    "Win32_System_IO",
+    "Win32_System_JobObjects",
+    "Win32_System_Pipes",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+] }

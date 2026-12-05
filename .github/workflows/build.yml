@@ -1,0 +1,139 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  SIDECAR: watchdog_panel/src-tauri/binaries/watchdog_service-x86_64-pc-windows-msvc.exe
+
+jobs:
+  test:
+    name: Lint, test and service smoke test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Sidecar placeholder (needed by tauri-build)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force (Split-Path $env:SIDECAR) | Out-Null
+          New-Item -ItemType File -Force $env:SIDECAR | Out-Null
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Unit tests
+        run: cargo test --workspace
+
+      - name: Service smoke test
+        shell: pwsh
+        run: |
+          cargo build -p watchdog_service
+          ./scripts/smoke-test.ps1 -ServiceExe target/debug/watchdog_service.exe
+
+  bundle:
+    name: Windows installer
+    needs: test
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: watchdog_panel/package-lock.json
+
+      - name: Check tag matches version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages |
+            Where-Object name -eq 'watchdog_service' | Select-Object -ExpandProperty version
+          if ("v$version" -ne "${{ github.ref_name }}") {
+            throw "Tag ${{ github.ref_name }} does not match Cargo version $version"
+          }
+
+      - name: Build service
+        run: cargo build --release -p watchdog_service
+
+      - name: Stage service as Tauri sidecar
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force (Split-Path $env:SIDECAR) | Out-Null
+          Copy-Item target/release/watchdog_service.exe $env:SIDECAR -Force
+
+      - name: Install frontend tooling
+        working-directory: watchdog_panel
+        run: npm ci
+
+      - name: Build installer
+        working-directory: watchdog_panel
+        run: npx tauri build
+
+      - name: Collect artifacts
+        id: collect
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $setup = Get-ChildItem target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          Copy-Item $setup.FullName dist/
+          Copy-Item target/release/watchdog_service.exe dist/
+          Get-ChildItem dist -File | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          } | Set-Content dist/SHA256SUMS.txt
+          Get-Content dist/SHA256SUMS.txt
+          "setup=dist/$($setup.Name)" >> $env:GITHUB_OUTPUT
+
+      - name: Installer test (silent install / uninstall)
+        shell: pwsh
+        run: ./scripts/installer-test.ps1 -Installer ${{ steps.collect.outputs.setup }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WatchDogPro-windows-x64
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: WatchDogPro ${{ github.ref_name }}
+          files: dist/*
+          generate_release_notes: true
+          body: |
+            ## Instalación / Installation
+
+            1. Descargue `WatchDogPro_*_x64-setup.exe` y ejecútelo (requiere administrador).
+               Download `WatchDogPro_*_x64-setup.exe` and run it (requires administrator).
+            2. El servicio **WatchDogPro** queda instalado e iniciado. Abra **WatchDogPro** desde el menú Inicio para configurar los procesos.
+               The **WatchDogPro** service is installed and started. Open **WatchDogPro** from the Start menu to configure processes.
+
+            `watchdog_service.exe` se incluye por separado para instalaciones sin interfaz (`watchdog_service.exe install`).
+            `watchdog_service.exe` is also attached for headless installs (`watchdog_service.exe install`).
+
+            Verifique las descargas con `SHA256SUMS.txt`. / Verify downloads with `SHA256SUMS.txt`.

@@ -1,0 +1,18 @@
+[package]
+name = "watchdog_common"
+version.workspace = true
+authors.workspace = true
+edition = "2021"
+description = "Shared types for WatchDogPro (config, IPC protocol, secrets)"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+base64 = "0.22"
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Cryptography",
+] }

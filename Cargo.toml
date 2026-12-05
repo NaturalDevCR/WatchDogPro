@@ -1,0 +1,23 @@
+[workspace]
+members = [
+    "watchdog_common",
+    "watchdog_service",
+    "watchdog_panel/src-tauri",
+]
+resolver = "2"
+
+[workspace.package]
+version = "1.0.0"
+authors = ["NaturalDevCR"]
+repository = "https://github.com/NaturalDevCR/WatchDogPro"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+log = "0.4"
+windows = "0.61"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

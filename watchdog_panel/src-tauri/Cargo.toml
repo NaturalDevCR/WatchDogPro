@@ -1,0 +1,25 @@
+[package]
+name = "watchdog_panel"
+version.workspace = true
+authors.workspace = true
+description = "WatchDogPro control panel"
+edition = "2021"
+
+[lib]
+# The `_lib` suffix avoids a name clash with the bin target on Windows,
+# see https://github.com/rust-lang/cargo/issues/8519
+name = "watchdog_panel_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+watchdog_common = { path = "../../watchdog_common" }
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-service = "0.8"
