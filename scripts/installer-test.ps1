@@ -42,3 +42,4 @@ Start-Process -FilePath $uninstaller -ArgumentList '/S' -Wait
 Wait-Until 'service removed' { -not (Get-Service WatchDogPro -ErrorAction SilentlyContinue) }
 Wait-Until 'files removed' { -not (Test-Path $serviceExe) }
 Write-Host 'INSTALLER TEST PASSED'
+exit 0

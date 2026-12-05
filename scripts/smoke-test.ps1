@@ -108,5 +108,7 @@ finally {
         Get-Content $log.FullName | Write-Host
     }
     & $exe uninstall 2>$null | Out-Null
-    taskkill.exe /F /IM PING.EXE 2>$null | Out-Null
+    if ((Get-PingCount) -gt 0) { taskkill.exe /F /IM PING.EXE 2>$null | Out-Null }
 }
+# Only reached when no step threw; don't let a cleanup command's exit code leak.
+exit 0
