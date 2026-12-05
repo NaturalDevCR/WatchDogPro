@@ -2,6 +2,7 @@
 name = "watchdog_service"
 version.workspace = true
 authors.workspace = true
+license.workspace = true
 edition = "2024"
 description = "WatchDogPro Windows service: keeps configured processes running"
 

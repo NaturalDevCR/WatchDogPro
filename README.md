@@ -175,3 +175,7 @@ The installer is not code-signed, so SmartScreen may warn; verify it with
 Configuration and logs live in `%ProgramData%\WatchDogPro\` (restricted to
 Administrators/SYSTEM). `watchdog_service.exe install | uninstall | start | stop |
 status | run` manages the service from an elevated console.
+
+## Licencia / License
+
+[MIT](LICENSE) © 2026 NaturalDevCR

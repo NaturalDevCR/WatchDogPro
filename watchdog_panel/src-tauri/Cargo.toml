@@ -2,6 +2,7 @@
 name = "watchdog_panel"
 version.workspace = true
 authors.workspace = true
+license.workspace = true
 description = "WatchDogPro control panel"
 edition = "2021"
 

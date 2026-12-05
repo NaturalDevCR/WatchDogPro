@@ -2,6 +2,7 @@
 name = "watchdog_common"
 version.workspace = true
 authors.workspace = true
+license.workspace = true
 edition = "2021"
 description = "Shared types for WatchDogPro (config, IPC protocol, secrets)"
 
