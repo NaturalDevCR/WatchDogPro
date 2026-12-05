@@ -124,6 +124,18 @@
           </div>
         </div>
         <div class="card form-card">
+          <h2 data-i18n="settings.startup"></h2>
+          <label class="check-row">
+            <label class="switch"><input type="checkbox" id="set-autostart" /><span></span></label>
+            <span>
+              <b data-i18n="settings.autostart"></b>
+              <small data-i18n="settings.autostartHelp"></small>
+            </span>
+          </label>
+          <p class="hint" data-i18n="settings.serviceNote"></p>
+          <button class="btn" id="set-quit" data-i18n="settings.quit"></button>
+        </div>
+        <div class="card form-card">
           <h2 data-i18n="settings.files"></h2>
           <dl class="info-list">
             <dt data-i18n="settings.configFile"></dt><dd id="info-config" class="mono"></dd>
@@ -181,6 +193,15 @@
               <label class="radio-card"><input type="radio" name="run_as" value="user" />
                 <span><b data-i18n="runAs.user"></b><small data-i18n="runAs.userHelp"></small></span></label>
             </div>
+          </div>
+          <div class="form-group span2 session-only">
+            <label class="check-row">
+              <input type="checkbox" id="p-elevated" />
+              <span>
+                <b data-i18n="form.elevated"></b>
+                <small data-i18n="form.elevatedHelp"></small>
+              </span>
+            </label>
           </div>
           <div class="form-group user-only">
             <label for="p-user" data-i18n="form.username"></label>

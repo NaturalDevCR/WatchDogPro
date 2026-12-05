@@ -20,4 +20,6 @@
   ; Stop and remove the service. Configuration in %ProgramData%\WatchDogPro is kept.
   DetailPrint "Removing WatchDogPro service..."
   nsExec::ExecToLog '"$INSTDIR\watchdog_service.exe" uninstall'
+  ; Remove the "start panel with Windows" scheduled task, if present.
+  nsExec::ExecToLog 'schtasks.exe /Delete /TN "WatchDogPro Panel" /F'
 !macroend

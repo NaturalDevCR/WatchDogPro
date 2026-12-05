@@ -4,10 +4,13 @@
 //! the running service over a named pipe for live status and per-process
 //! actions, and controls the Windows service through the SCM.
 
+mod autostart;
 mod service_ctl;
+mod tray;
 
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+use tauri::Manager;
 use watchdog_common::config::non_empty;
 use watchdog_common::{paths, secret, AppConfig, ProcessConfig, ProcessStatus, Request, RunAs};
 
@@ -29,6 +32,8 @@ pub struct ProcessView {
     pub username: Option<String>,
     pub enabled: bool,
     pub restart_delay_secs: u64,
+    #[serde(default)]
+    pub elevated: bool,
     #[serde(default)]
     pub has_password: bool,
     /// New password typed in the form; `None`/empty keeps the stored one.
@@ -78,6 +83,7 @@ fn to_view(p: &ProcessConfig) -> ProcessView {
         username: p.username.clone(),
         enabled: p.enabled,
         restart_delay_secs: p.restart_delay_secs,
+        elevated: p.elevated,
         has_password: non_empty(&p.password_enc).is_some() || non_empty(&p.password).is_some(),
         password: None,
     }
@@ -117,6 +123,7 @@ fn from_view(view: ConfigView, existing: &AppConfig) -> Result<AppConfig, String
             password: None,
             enabled: v.enabled,
             restart_delay_secs: v.restart_delay_secs.clamp(1, 3600),
+            elevated: v.run_as == RunAs::Session && v.elevated,
         });
     }
     let cfg = AppConfig {
@@ -263,10 +270,100 @@ fn app_info() -> AppInfo {
     }
 }
 
+#[tauri::command(async)]
+fn get_autostart() -> bool {
+    autostart::is_enabled()
+}
+
+#[tauri::command(async)]
+fn set_autostart(app: tauri::AppHandle, enabled: bool) -> Result<bool, String> {
+    let result = autostart::set(enabled);
+    let now = autostart::is_enabled();
+    if let Some(items) = app.try_state::<tray::TrayItems<tauri::Wry>>() {
+        let _ = items.autostart.set_checked(now);
+    }
+    result.map(|_| now)
+}
+
+#[derive(Deserialize)]
+struct TrayLabels {
+    open: String,
+    autostart: String,
+    quit: String,
+}
+
+#[tauri::command]
+fn tray_set_labels(app: tauri::AppHandle, labels: TrayLabels) {
+    if let Some(items) = app.try_state::<tray::TrayItems<tauri::Wry>>() {
+        let _ = items.open.set_text(labels.open);
+        let _ = items.autostart.set_text(labels.autostart);
+        let _ = items.quit.set_text(labels.quit);
+    }
+}
+
+#[tauri::command]
+fn tray_set_tooltip(app: tauri::AppHandle, text: String) {
+    if let Some(tray) = app.tray_by_id(tray::TRAY_ID) {
+        let _ = tray.set_tooltip(Some(text));
+    }
+}
+
+#[tauri::command]
+fn quit_app(app: tauri::AppHandle) {
+    tray::quit(&app);
+}
+
+/// First launch: turn "start with Windows" on, so the panel lives in the
+/// tray by default. Later the user's choice is respected.
+#[cfg(windows)]
+fn init_autostart_default(app: &tauri::AppHandle) {
+    let Ok(dir) = app.path().app_config_dir() else {
+        return;
+    };
+    let marker = dir.join("autostart-initialized");
+    if marker.exists() {
+        return;
+    }
+    if autostart::set(true).is_ok() {
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(&marker, b"1");
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // Must be first: a second launch just shows the running panel.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            tray::show_main(app);
+        }))
         .plugin(tauri_plugin_dialog::init())
+        .manage(tray::Quitting(std::sync::atomic::AtomicBool::new(false)))
+        .setup(|app| {
+            let handle = app.handle().clone();
+            #[cfg(windows)]
+            init_autostart_default(&handle);
+            tray::create(&handle)?;
+            let minimized = std::env::args().any(|a| a == autostart::MINIMIZED_ARG);
+            if !minimized {
+                tray::show_main(&handle);
+            }
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            // Closing the window keeps the panel running in the tray.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let quitting = window
+                    .app_handle()
+                    .state::<tray::Quitting>()
+                    .0
+                    .load(std::sync::atomic::Ordering::SeqCst);
+                if !quitting {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             get_config,
             save_config,
@@ -276,7 +373,12 @@ pub fn run() {
             read_log,
             open_data_dir,
             path_exists,
-            app_info
+            app_info,
+            get_autostart,
+            set_autostart,
+            tray_set_labels,
+            tray_set_tooltip,
+            quit_app
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -298,6 +400,7 @@ mod tests {
             username: Some("u".into()),
             enabled: true,
             restart_delay_secs: 0,
+            elevated: false,
             has_password: false,
             password: None,
         }

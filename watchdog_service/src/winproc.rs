@@ -11,8 +11,9 @@ use windows::Win32::Foundation::{
     WAIT_OBJECT_0,
 };
 use windows::Win32::Security::{
-    LOGON32_LOGON, LOGON32_LOGON_BATCH, LOGON32_LOGON_INTERACTIVE, LOGON32_PROVIDER_DEFAULT,
-    LogonUserW,
+    GetTokenInformation, LOGON32_LOGON, LOGON32_LOGON_BATCH, LOGON32_LOGON_INTERACTIVE,
+    LOGON32_PROVIDER_DEFAULT, LogonUserW, TOKEN_ELEVATION_TYPE, TOKEN_LINKED_TOKEN,
+    TokenElevationType, TokenElevationTypeLimited, TokenLinkedToken,
 };
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
@@ -21,7 +22,10 @@ use windows::Win32::System::Environment::{CreateEnvironmentBlock, DestroyEnviron
 use windows::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, TerminateJobObject,
 };
-use windows::Win32::System::RemoteDesktop::{WTSGetActiveConsoleSessionId, WTSQueryUserToken};
+use windows::Win32::System::RemoteDesktop::{
+    WTS_CURRENT_SERVER_HANDLE, WTS_SESSION_INFOW, WTSActive, WTSDisconnected,
+    WTSEnumerateSessionsW, WTSFreeMemory, WTSGetActiveConsoleSessionId, WTSQueryUserToken,
+};
 use windows::Win32::System::Threading::{
     CREATE_NEW_CONSOLE, CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT,
     CreateProcessAsUserW, CreateProcessW, GetExitCodeProcess, OpenProcess, PROCESS_CREATION_FLAGS,
@@ -128,25 +132,36 @@ impl Drop for Launch {
 }
 
 impl WinOps {
-    /// Token of the user logged on to the console, if any.
-    fn session_launch(&self) -> Result<Option<Launch>, SpawnError> {
-        let session = unsafe { WTSGetActiveConsoleSessionId() };
-        if session == u32::MAX {
-            return Err(SpawnError::NoSession);
-        }
-        let mut token = HANDLE::default();
-        if let Err(e) = unsafe { WTSQueryUserToken(session, &mut token) } {
-            if is_win32(&e, ERROR_NO_TOKEN) {
-                return Err(SpawnError::NoSession);
-            }
-            if is_win32(&e, ERROR_PRIVILEGE_NOT_HELD) {
+    /// Token of an interactive user: the console session first, then any
+    /// active Remote Desktop session, then a disconnected one (the app is
+    /// there when the user reconnects).
+    fn session_launch(&self, cfg: &ProcessConfig) -> Result<Option<Launch>, SpawnError> {
+        let (session, token) = match find_user_session() {
+            Ok(found) => found,
+            Err(e) if is_win32(&e, ERROR_PRIVILEGE_NOT_HELD) => {
                 // Not running as LocalSystem (console/debug mode): launch in
                 // our own session instead.
                 return Ok(None);
             }
-            return Err(SpawnError::Failed(win_err("WTSQueryUserToken", e)));
-        }
-        let token = OwnedHandle(token);
+            Err(e) if is_win32(&e, ERROR_NO_TOKEN) => return Err(SpawnError::NoSession),
+            Err(e) => return Err(SpawnError::Failed(win_err("WTSQueryUserToken", e))),
+        };
+        let token = if cfg.elevated {
+            match linked_admin_token(&token) {
+                Some(admin) => admin,
+                None => {
+                    log::warn!(
+                        "{}: \"run as administrator\" requested but the user in session {session} \
+                         has no administrator token; launching normally",
+                        cfg.name
+                    );
+                    token
+                }
+            }
+        } else {
+            token
+        };
+        log::debug!("{}: launching in session {session}", cfg.name);
         let mut env: *mut c_void = std::ptr::null_mut();
         let env = unsafe { CreateEnvironmentBlock(&mut env, Some(token.0), false) }
             .ok()
@@ -233,7 +248,7 @@ impl ProcessOps for WinOps {
         }
         let mut launch = match cfg.run_as() {
             RunAs::System => None,
-            RunAs::Session => self.session_launch()?,
+            RunAs::Session => self.session_launch(cfg)?,
             RunAs::User => Some(self.user_launch(cfg)?),
         };
 
@@ -390,6 +405,77 @@ impl ProcessOps for WinOps {
         }
         None
     }
+}
+
+/// Interactive sessions in order of preference, with the user's token.
+/// Errors with ERROR_NO_TOKEN when nobody is logged on.
+fn find_user_session() -> windows::core::Result<(u32, OwnedHandle)> {
+    let mut candidates = Vec::new();
+    let console = unsafe { WTSGetActiveConsoleSessionId() };
+    if console != u32::MAX {
+        candidates.push(console);
+    }
+    let mut info: *mut WTS_SESSION_INFOW = std::ptr::null_mut();
+    let mut count = 0u32;
+    if unsafe {
+        WTSEnumerateSessionsW(Some(WTS_CURRENT_SERVER_HANDLE), 0, 1, &mut info, &mut count)
+    }
+    .is_ok()
+        && !info.is_null()
+    {
+        let sessions = unsafe { std::slice::from_raw_parts(info, count as usize) };
+        for wanted in [WTSActive, WTSDisconnected] {
+            for s in sessions {
+                if s.State == wanted && s.SessionId != 0 && !candidates.contains(&s.SessionId) {
+                    candidates.push(s.SessionId);
+                }
+            }
+        }
+        unsafe { WTSFreeMemory(info as *mut c_void) };
+    }
+
+    let mut last_err = windows::core::Error::from(ERROR_NO_TOKEN.to_hresult());
+    for session in candidates {
+        let mut token = HANDLE::default();
+        match unsafe { WTSQueryUserToken(session, &mut token) } {
+            Ok(()) => return Ok((session, OwnedHandle(token))),
+            Err(e) if is_win32(&e, ERROR_PRIVILEGE_NOT_HELD) => return Err(e),
+            Err(e) => last_err = e,
+        }
+    }
+    Err(last_err)
+}
+
+/// For an administrator under UAC, the full (elevated) token linked to the
+/// filtered one. Requires SeTcbPrivilege, which LocalSystem has.
+fn linked_admin_token(token: &OwnedHandle) -> Option<OwnedHandle> {
+    let mut kind = TOKEN_ELEVATION_TYPE::default();
+    let mut len = 0u32;
+    unsafe {
+        GetTokenInformation(
+            token.0,
+            TokenElevationType,
+            Some(&mut kind as *mut _ as *mut c_void),
+            std::mem::size_of::<TOKEN_ELEVATION_TYPE>() as u32,
+            &mut len,
+        )
+    }
+    .ok()?;
+    if kind != TokenElevationTypeLimited {
+        return None;
+    }
+    let mut linked = TOKEN_LINKED_TOKEN::default();
+    unsafe {
+        GetTokenInformation(
+            token.0,
+            TokenLinkedToken,
+            Some(&mut linked as *mut _ as *mut c_void),
+            std::mem::size_of::<TOKEN_LINKED_TOKEN>() as u32,
+            &mut len,
+        )
+    }
+    .ok()?;
+    Some(OwnedHandle(linked.LinkedToken))
 }
 
 fn open_if_path_matches(pid: u32, wanted: &str) -> Option<WinProcess> {

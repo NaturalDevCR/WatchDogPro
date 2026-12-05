@@ -15,7 +15,8 @@
         "height": 740,
         "minWidth": 900,
         "minHeight": 600,
-        "center": true
+        "center": true,
+        "visible": false
       }
     ],
     "security": {
@@ -24,13 +25,17 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": [
+      "nsis"
+    ],
     "publisher": "NaturalDevCR",
     "copyright": "Copyright © 2026 NaturalDevCR",
     "category": "Utility",
     "shortDescription": "Process watchdog for Windows",
     "longDescription": "WatchDogPro runs as a Windows service and keeps the applications you configure running, restarting them automatically when they exit or crash.",
-    "externalBin": ["binaries/watchdog_service"],
+    "externalBin": [
+      "binaries/watchdog_service"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -42,7 +47,10 @@
       "nsis": {
         "installMode": "perMachine",
         "installerHooks": "./windows/hooks.nsh",
-        "languages": ["English", "Spanish"],
+        "languages": [
+          "English",
+          "Spanish"
+        ],
         "displayLanguageSelector": true,
         "installerIcon": "icons/icon.ico"
       }

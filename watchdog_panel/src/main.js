@@ -22,6 +22,10 @@ function applyI18n() {
   document.querySelectorAll("[data-i18n]").forEach((el) => {
     el.textContent = t(el.dataset.i18n);
   });
+  invoke("tray_set_labels", {
+    labels: { open: t("tray.open"), autostart: t("tray.autostart"), quit: t("tray.quit") },
+  }).catch(() => {});
+  lastTooltip = null;
 }
 
 // ------------------------------------------------------------------ helpers
@@ -198,7 +202,7 @@ function render() {
           </label>
         </div>
         <div class="path mono" title="${esc(p.path)} ${esc(p.args || "")}">${esc(p.path)}${p.args ? ` <span class="args">${esc(p.args)}</span>` : ""}</div>
-        <div class="run-as">${esc(t(`runAs.${p.run_as}`))}${p.run_as === "user" && p.username ? ` · ${esc(p.username)}` : ""}</div>
+        <div class="run-as">${esc(t(`runAs.${p.run_as}`))}${p.run_as === "user" && p.username ? ` · ${esc(p.username)}` : ""}${p.run_as === "session" && p.elevated ? ` · <span class="tag-admin">${esc(t("card.admin"))}</span>` : ""}</div>
         <dl class="facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
         ${next}${err}
         <div class="card-actions">
@@ -219,6 +223,17 @@ function render() {
   $("stat-running").textContent = running;
   $("stat-problems").textContent = problems;
   $("stat-restarts").textContent = restarts;
+  updateTooltip(running);
+}
+
+let lastTooltip = null;
+function updateTooltip(running) {
+  const text = status.service_state === "running"
+    ? t("tray.tooltip", { running, total: config.processes.filter((p) => p.enabled).length })
+    : t("tray.tooltipStopped");
+  if (text === lastTooltip) return;
+  lastTooltip = text;
+  invoke("tray_set_tooltip", { text }).catch(() => {});
 }
 
 // ------------------------------------------------------------------ process actions
@@ -274,8 +289,9 @@ function selectedRunAs() {
 }
 
 function updateRunAsFields() {
-  const isUser = selectedRunAs() === "user";
-  document.querySelectorAll(".user-only").forEach((el) => { el.hidden = !isUser; });
+  const runAs = selectedRunAs();
+  document.querySelectorAll(".user-only").forEach((el) => { el.hidden = runAs !== "user"; });
+  document.querySelectorAll(".session-only").forEach((el) => { el.hidden = runAs !== "session"; });
   $("p-pass-help").textContent = editingHasPassword ? t("form.passwordKeep") : t("form.passwordNew");
 }
 
@@ -293,6 +309,7 @@ function openEditor(proc) {
   $("p-pass").value = "";
   $("p-delay").value = proc ? proc.restart_delay_secs : 5;
   $("p-enabled").checked = proc ? proc.enabled : true;
+  $("p-elevated").checked = !!(proc && proc.elevated);
   const runAs = proc ? proc.run_as : "session";
   document.querySelectorAll('input[name="run_as"]').forEach((r) => { r.checked = r.value === runAs; });
   $("form-error").hidden = true;
@@ -367,6 +384,7 @@ async function submitEditor(event) {
     username,
     enabled: $("p-enabled").checked,
     restart_delay_secs: Math.min(3600, Math.max(1, parseInt($("p-delay").value, 10) || 5)),
+    elevated: runAs === "session" && $("p-elevated").checked,
     has_password: editingHasPassword,
     password: password || null,
   };
@@ -420,6 +438,13 @@ function showView(name) {
   document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
   document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${name}`));
   if (name === "logs") refreshLogs();
+  if (name === "settings") refreshAutostart();
+}
+
+async function refreshAutostart() {
+  try {
+    $("set-autostart").checked = await invoke("get_autostart");
+  } catch { /* ignore */ }
 }
 
 // ------------------------------------------------------------------ init
@@ -466,6 +491,23 @@ window.addEventListener("DOMContentLoaded", async () => {
     applyI18n();
     render();
   });
+  $("set-autostart").addEventListener("change", async (e) => {
+    const wanted = e.target.checked;
+    try {
+      const now = await invoke("set_autostart", { enabled: wanted });
+      e.target.checked = now;
+      toast(t(now ? "settings.autostartOn" : "settings.autostartOff"));
+    } catch (err) {
+      toastError(err);
+      refreshAutostart();
+    }
+  });
+  $("set-quit").addEventListener("click", () => invoke("quit_app").catch(toastError));
+  if (TAURI && TAURI.event) {
+    TAURI.event.listen("autostart-changed", (ev) => { $("set-autostart").checked = !!ev.payload; });
+    TAURI.event.listen("tray-error", (ev) => toastError(ev.payload));
+  }
+
   $("set-interval-save").addEventListener("click", async () => {
     const value = Math.min(60, Math.max(1, parseInt($("set-interval").value, 10) || 2));
     try {
@@ -503,7 +545,7 @@ function mockInvoke(cmd, args = {}) {
         { id: "1", name: "Servidor POS", path: "C:\\POS\\pos-server.exe", args: "--port 8080", work_dir: null,
           run_as: "system", domain: null, username: null, enabled: true, restart_delay_secs: 5, has_password: false },
         { id: "2", name: "Kiosko", path: "C:\\Kiosk\\kiosk.exe", args: null, work_dir: null,
-          run_as: "session", domain: null, username: null, enabled: true, restart_delay_secs: 5, has_password: false },
+          run_as: "session", domain: null, username: null, enabled: true, restart_delay_secs: 5, has_password: false, elevated: true },
         { id: "3", name: "Sincronizador", path: "C:\\Sync\\sync.exe", args: null, work_dir: null,
           run_as: "user", domain: "CORP", username: "svc_sync", enabled: true, restart_delay_secs: 10, has_password: true },
         { id: "4", name: "Reportes", path: "C:\\Reports\\reports.exe", args: null, work_dir: null,
@@ -538,6 +580,11 @@ function mockInvoke(cmd, args = {}) {
     read_log: () => "2026-12-05 10:00:00 INFO  WatchDogPro 1.0.0 starting\n2026-12-05 10:00:00 INFO  loaded config: 4 process(es)\n2026-12-05 10:00:01 INFO  Servidor POS: started (pid 4100)",
     open_data_dir: () => {},
     path_exists: () => true,
+    get_autostart: () => !!m.autostart,
+    set_autostart: () => { m.autostart = args.enabled; return m.autostart; },
+    tray_set_labels: () => {},
+    tray_set_tooltip: () => {},
+    quit_app: () => {},
     app_info: () => ({ version: "1.0.0", config_path: "C:\\ProgramData\\WatchDogPro\\config.json",
       log_dir: "C:\\ProgramData\\WatchDogPro\\logs", data_dir: "C:\\ProgramData\\WatchDogPro" }),
   };

@@ -64,6 +64,7 @@ fn launch_params_changed(a: &ProcessConfig, b: &ProcessConfig) -> bool {
         || a.username != b.username
         || a.password_enc != b.password_enc
         || a.password != b.password
+        || a.elevated != b.elevated
 }
 
 struct Entry<P> {
@@ -528,6 +529,7 @@ mod tests {
             password: None,
             enabled: true,
             restart_delay_secs: 5,
+            elevated: false,
         }
     }
 

@@ -293,3 +293,10 @@ select.form-control { width: 240px; }
   .radio-cards { grid-template-columns: 1fr; }
 }
 .form-card p { color: var(--muted); margin-bottom: 12px; line-height: 1.5; }
+.check-row { display: flex; align-items: flex-start; gap: 12px; cursor: pointer; margin-bottom: 12px; }
+.check-row > input { margin-top: 3px; accent-color: var(--accent); width: 16px; height: 16px; flex-shrink: 0; }
+.check-row > span { display: flex; flex-direction: column; gap: 3px; }
+.check-row b { color: var(--strong); font-size: 13.5px; font-weight: 600; }
+.check-row small { color: var(--muted); font-size: 12px; font-weight: 400; line-height: 1.4; }
+.form-card p.hint { font-size: 12.5px; }
+.tag-admin { color: #fcd34d; }

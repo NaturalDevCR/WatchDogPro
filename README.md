@@ -27,6 +27,13 @@ control de escritorio (español / inglés) para administrarlo.
 - **Panel de control**: estado en vivo (PID, tiempo activo, reinicios, último
   código de salida, errores), iniciar / detener / reiniciar procesos y el
   servicio, editor de procesos, visor del registro y ajustes.
+- **Bandeja del sistema**: al cerrar la ventana el panel sigue junto al reloj;
+  opción para abrirlo automáticamente al iniciar sesión (activada por defecto).
+  El servicio supervisa los procesos aunque el panel esté cerrado.
+- **Escritorio Remoto**: en modo «Sesión de usuario» la aplicación se abre en la
+  sesión de consola o, si no hay nadie ahí, en la sesión RDP activa (o desconectada).
+- **Ejecutar como administrador** (modo sesión): usa el token completo del
+  usuario conectado, sin aviso de UAC; útil para programas antiguos.
 - **Instalador** NSIS que registra e inicia el servicio y lo elimina al desinstalar.
 
 ## Instalación
@@ -162,6 +169,10 @@ when they exit or crash. A desktop control panel (Spanish / English) manages it.
 - Exponential restart backoff for crash loops (up to 5 min), adoption of already
   running instances (no duplicates after a service restart), whole process-tree
   termination via Job Objects, DPAPI-encrypted passwords.
+- User-session mode works over Remote Desktop (console session first, then the
+  active or disconnected RDP session) and can run apps as administrator.
+- The panel lives in the notification area and can open at logon; the service
+  supervises processes even when the panel is closed.
 - Live status in the panel (PID, uptime, restarts, last exit code, errors),
   start/stop/restart of processes and of the service, log viewer.
 - NSIS installer that registers and starts the service; the uninstaller removes it.

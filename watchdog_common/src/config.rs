@@ -71,6 +71,10 @@ pub struct ProcessConfig {
     /// Base delay before restarting after an exit. Grows with repeated crashes.
     #[serde(default = "default_restart_delay")]
     pub restart_delay_secs: u64,
+    /// `run_as = session` only: launch with the user's full administrator
+    /// token (no UAC prompt) when the logged-on user is an administrator.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub elevated: bool,
 }
 
 fn default_version() -> u32 {
@@ -201,6 +205,7 @@ mod tests {
             password: None,
             enabled: true,
             restart_delay_secs: 5,
+            elevated: false,
         }
     }
 
